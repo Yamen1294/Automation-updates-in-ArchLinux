@@ -54,10 +54,7 @@ sudo install -Dm755 archpkg.sh /usr/local/bin/archpkg
 
 ## Updating
 
-`update` lists pending repository and AUR updates. Press **Enter** to select all, type numbers separated by spaces to pick some, or `q` to cancel.
-
-> [!WARNING]
-> Arch does not support partial upgrades. If you pick only some repository packages, the others are passed to `pacman --ignore`, which can break your system. Updating everything is the recommended choice.
+`update` lists pending repository and AUR updates. Repository packages are always upgraded together with `pacman -Syu`, because Arch does not support partial upgrades. For AUR packages, press **Enter** to select all, type their numbers to pick some, `n` for none, or `q` to cancel.
 
 AUR updates are skipped when the script runs as root, because `makepkg` refuses to run as root.
 
@@ -66,7 +63,7 @@ AUR updates are skipped when the script runs as root, because `makepkg` refuses 
 
 ## Status
 
-Demo version (1.2.0). Review every transaction before you confirm it.
+Demo version (1.3.0). Review every transaction before you confirm it.
 
 ## Author
 

@@ -7,7 +7,7 @@ readonly GITHUB="https://github.com/Yamen1294"
 set -Eeuo pipefail
 
 readonly SCRIPT_NAME="${0##*/}"
-readonly SCRIPT_VERSION="1.2.0"
+readonly SCRIPT_VERSION="1.3.0"
 readonly SCRIPT_STATUS="DEMO-Version"
 ASSUME_YES=0
 DO_COUNT=0
@@ -61,7 +61,7 @@ ${C_BLD}USAGE${C_RST}
   ${SCRIPT_NAME} list [PACKAGE]   List installed packages and their dependencies,
                               or show the full dependency report of PACKAGE
   ${SCRIPT_NAME} remove PACKAGE   Remove PACKAGE and its unneeded dependencies
-  ${SCRIPT_NAME} update           Choose and install repo / AUR updates
+  ${SCRIPT_NAME} update           Full system upgrade, then chosen AUR updates
   ${SCRIPT_NAME} -count           Show the installed and orphan package counts
 
 ${C_BLD}OPTIONS${C_RST}
@@ -447,39 +447,47 @@ cmd_update() {
     printf '  %3d) [%-4s] %s\n' "$((i + 1))" "${sources[i]}" "${lines[i]}"
   done
 
+  # Arch does not support partial upgrades: repo packages are always upgraded
+  # together. Only AUR packages can be picked one by one.
+  local -a repo_pick=() aur_all=() aur_pick=() flags=()
+  for i in "${!names[@]}"; do
+    if [[ ${sources[i]} == repo ]]; then
+      repo_pick+=("${names[i]}")
+    else
+      aur_all+=("$i")
+    fi
+  done
+
   local -A picked=()
   choices=""
-  if ((! ASSUME_YES)); then
+  if ((${#aur_all[@]} && ! ASSUME_YES)); then
     echo
-    read -r -p "Numbers separated by spaces (Enter = all, q = cancel): " choices || return 0
+    if ((${#repo_pick[@]})); then
+      info "All repo packages will be upgraded together (pacman -Syu)."
+    fi
+    read -r -p "AUR numbers separated by spaces (Enter = all, n = none, q = cancel): " choices || return 0
   fi
 
   if [[ $choices == [qQ] ]]; then
     info "Canceled."
     return 0
   elif [[ -z ${choices// /} ]]; then
-    for i in "${!names[@]}"; do picked[$i]=1; done
-  else
+    for i in "${aur_all[@]}"; do picked[$i]=1; done
+  elif [[ $choices != [nN] ]]; then
     local -a tokens
     read -r -a tokens <<<"$choices"
     for choice in "${tokens[@]}"; do
-      if [[ $choice =~ ^[1-9][0-9]{0,5}$ ]] && ((choice <= ${#names[@]})); then
+      if [[ $choice =~ ^[1-9][0-9]{0,5}$ ]] && ((choice <= ${#names[@]})) &&
+        [[ ${sources[choice - 1]} == aur ]]; then
         picked[$((choice - 1))]=1
       else
-        warn "Ignoring invalid choice: '${choice}'"
+        warn "Ignoring '${choice}': not an AUR package number."
       fi
     done
   fi
 
-  local -a repo_pick=() repo_skip=() aur_pick=() flags=()
-  for i in "${!names[@]}"; do
-    if [[ ${sources[i]} == repo ]]; then
-      if [[ -n ${picked[$i]:-} ]]; then
-        repo_pick+=("${names[i]}")
-      else
-        repo_skip+=("${names[i]}")
-      fi
-    elif [[ -n ${picked[$i]:-} ]]; then
+  for i in "${aur_all[@]}"; do
+    if [[ -n ${picked[$i]:-} ]]; then
       aur_pick+=("${names[i]}")
     fi
   done
@@ -491,10 +499,6 @@ cmd_update() {
 
   echo
   info "Will update: ${repo_pick[*]} ${aur_pick[*]}"
-  if ((${#repo_pick[@]} && ${#repo_skip[@]})); then
-    warn "Partial upgrades are not supported on Arch and can break the system."
-    warn "Skipping: ${repo_skip[*]}"
-  fi
   confirm "Do you want to continue?" || {
     info "Canceled."
     return 0
@@ -504,14 +508,7 @@ cmd_update() {
 
   if ((${#repo_pick[@]})); then
     setup_privileges
-    local -a ignore=()
-    if ((${#repo_skip[@]})); then
-      ignore=("--ignore=$(
-        IFS=,
-        printf '%s' "${repo_skip[*]}"
-      )")
-    fi
-    "${SUDO[@]}" pacman -Syu "${ignore[@]}" "${flags[@]}" || die "Upgrade failed."
+    "${SUDO[@]}" pacman -Syu "${flags[@]}" || die "Upgrade failed."
   fi
 
   if ((${#aur_pick[@]})); then
