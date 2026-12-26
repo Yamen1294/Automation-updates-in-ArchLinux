@@ -23,8 +23,8 @@ A small package and dependency manager for Arch-based Linux distributions, writt
 ## Installation
 
 ```bash
-git clone https://github.com/Yamen1294/REPO_NAME.git
-cd REPO_NAME
+git clone https://github.com/Yamen1294/Automation-updates-in-ArchLinux.git
+cd Automation-updates-in-ArchLinux
 chmod +x archpkg.sh
 ```
 
